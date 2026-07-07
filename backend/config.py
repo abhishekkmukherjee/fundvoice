@@ -9,8 +9,9 @@ BASE_DIR = Path(__file__).resolve().parent.parent
 load_dotenv(BASE_DIR / ".env")
 
 # --- Folders ---
-DATA_DIR = BASE_DIR / "data"          # drop your PDF / Word files here
-CHROMA_DIR = BASE_DIR / "chroma_db"   # local vector database (auto-created)
+DATA_DIR = BASE_DIR / "data"                      # drop your PDF / Word files here
+VECTOR_DIR = BASE_DIR / "vector_store"            # local vector store (auto-created)
+STORE_PATH = VECTOR_DIR / "store.pkl"             # embeddings + text live here
 FRONTEND_DIR = BASE_DIR / "frontend"
 
 # --- Gemini ---
@@ -22,7 +23,6 @@ EMBED_MODEL = os.getenv("EMBED_MODEL", "text-embedding-004")
 CHUNK_SIZE = 1200        # characters per chunk
 CHUNK_OVERLAP = 200      # characters shared between neighbouring chunks
 TOP_K = 5                # how many chunks to feed the model per question
-COLLECTION_NAME = "mf_docs"
 
 
 def require_api_key() -> str:

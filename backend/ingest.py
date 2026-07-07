@@ -14,7 +14,7 @@ from pypdf import PdfReader
 from docx import Document as DocxDocument
 
 import config
-from rag import embed_texts, get_collection
+from rag import embed_texts, save_store
 
 
 def read_pdf(path: Path) -> str:
@@ -59,13 +59,9 @@ def main() -> None:
         print("Drop your PDF / Word / txt files there, then run this again.")
         sys.exit(0)
 
-    # Fresh start so re-running always reflects the current files.
-    collection = get_collection()
-    existing = collection.get()
-    if existing["ids"]:
-        collection.delete(ids=existing["ids"])
-
-    total_chunks = 0
+    # Collect every chunk across all files, then embed and save once.
+    all_chunks: List[str] = []
+    all_sources: List[str] = []
     for path in files:
         print(f"Reading {path.name} ...", end=" ")
         try:
@@ -77,19 +73,23 @@ def main() -> None:
         if not chunks:
             print("no text extracted, skipped")
             continue
-
-        # Embed in batches to stay within request limits.
-        BATCH = 50
-        for b in range(0, len(chunks), BATCH):
-            batch = chunks[b : b + BATCH]
-            vectors = embed_texts(batch, is_query=False)
-            ids = [f"{path.name}-{b + i}" for i in range(len(batch))]
-            metas = [{"source": path.name} for _ in batch]
-            collection.add(ids=ids, embeddings=vectors, documents=batch, metadatas=metas)
-        total_chunks += len(chunks)
+        all_chunks.extend(chunks)
+        all_sources.extend([path.name] * len(chunks))
         print(f"{len(chunks)} chunks")
 
-    print(f"\nDone. {total_chunks} chunks from {len(files)} file(s) are now searchable.")
+    if not all_chunks:
+        print("\nNo readable text found. Nothing was indexed.")
+        sys.exit(0)
+
+    # Embed in batches to stay within request limits.
+    print(f"\nEmbedding {len(all_chunks)} chunks ...")
+    vectors: List[List[float]] = []
+    BATCH = 50
+    for b in range(0, len(all_chunks), BATCH):
+        vectors.extend(embed_texts(all_chunks[b : b + BATCH], is_query=False))
+
+    save_store(vectors, all_chunks, all_sources)
+    print(f"Done. {len(all_chunks)} chunks from {len(files)} file(s) are now searchable.")
 
 
 if __name__ == "__main__":

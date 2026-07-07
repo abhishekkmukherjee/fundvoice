@@ -1,10 +1,18 @@
-"""RAG core: embeddings, the vector store, retrieval, and the Gemini call."""
+"""RAG core: embeddings, a lightweight local vector store, retrieval, and the
+Gemini call.
+
+The vector store is just a pickle file holding a NumPy matrix of embeddings plus
+the matching text chunks. For a few dozen documents this is fast, dependency-light,
+and needs no database or C++ build tools. Swap in a real vector DB later if you
+scale to thousands of documents.
+"""
 from __future__ import annotations
 
+import pickle
 from functools import lru_cache
-from typing import List
+from typing import List, Optional
 
-import chromadb
+import numpy as np
 from google import genai
 from google.genai import types
 
@@ -16,13 +24,6 @@ from prompts import SYSTEM_PROMPT
 @lru_cache(maxsize=1)
 def get_client() -> genai.Client:
     return genai.Client(api_key=config.require_api_key())
-
-
-# --- Vector store (created once) ---
-@lru_cache(maxsize=1)
-def get_collection():
-    client = chromadb.PersistentClient(path=str(config.CHROMA_DIR))
-    return client.get_or_create_collection(config.COLLECTION_NAME)
 
 
 def embed_texts(texts: List[str], *, is_query: bool) -> List[List[float]]:
@@ -37,15 +38,43 @@ def embed_texts(texts: List[str], *, is_query: bool) -> List[List[float]]:
     return [e.values for e in resp.embeddings]
 
 
+# --- Local vector store (pickle: {embeddings, documents, sources}) ---
+def save_store(embeddings: List[List[float]], documents: List[str], sources: List[str]) -> None:
+    config.VECTOR_DIR.mkdir(exist_ok=True)
+    data = {
+        "embeddings": np.asarray(embeddings, dtype="float32"),
+        "documents": documents,
+        "sources": sources,
+    }
+    with open(config.STORE_PATH, "wb") as f:
+        pickle.dump(data, f)
+
+
+def _load_store() -> Optional[dict]:
+    if not config.STORE_PATH.exists():
+        return None
+    with open(config.STORE_PATH, "rb") as f:
+        return pickle.load(f)
+
+
+def store_count() -> int:
+    store = _load_store()
+    return 0 if store is None else len(store["documents"])
+
+
 def retrieve(query: str) -> List[str]:
-    """Return the most relevant document chunks for a question."""
-    collection = get_collection()
-    if collection.count() == 0:
+    """Return the most relevant document chunks for a question (cosine similarity)."""
+    store = _load_store()
+    if not store or len(store["documents"]) == 0:
         return []
-    q_vec = embed_texts([query], is_query=True)[0]
-    res = collection.query(query_embeddings=[q_vec], n_results=config.TOP_K)
-    docs = res.get("documents") or [[]]
-    return docs[0]
+
+    q = np.asarray(embed_texts([query], is_query=True)[0], dtype="float32")
+    matrix = store["embeddings"]                      # (N, D)
+    q_norm = q / (np.linalg.norm(q) + 1e-9)
+    m_norm = matrix / (np.linalg.norm(matrix, axis=1, keepdims=True) + 1e-9)
+    sims = m_norm @ q_norm                            # (N,)
+    top_idx = np.argsort(-sims)[: config.TOP_K]
+    return [store["documents"][i] for i in top_idx]
 
 
 def _build_contents(history: List[dict], context_chunks: List[str]) -> list:
@@ -55,7 +84,6 @@ def _build_contents(history: List[dict], context_chunks: List[str]) -> list:
     for i, msg in enumerate(history):
         role = "model" if msg["role"] == "assistant" else "user"
         text = msg["content"]
-        # Attach context to the final user message only.
         is_last_user = (i == len(history) - 1) and role == "user"
         if is_last_user and context_chunks:
             joined = "\n\n---\n\n".join(context_chunks)

@@ -42,7 +42,7 @@ class ChatResponse(BaseModel):
 
 @app.get("/health")
 def health() -> dict:
-    return {"ok": True, "docs_indexed": rag.get_collection().count()}
+    return {"ok": True, "docs_indexed": rag.store_count()}
 
 
 @app.post("/chat", response_model=ChatResponse)
