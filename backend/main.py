@@ -16,7 +16,7 @@ from pydantic import BaseModel
 import config
 import rag
 
-app = FastAPI(title="MF Voice Assistant")
+app = FastAPI(title="FundVoice")
 
 # Allow the widget to be embedded on other sites later.
 app.add_middleware(

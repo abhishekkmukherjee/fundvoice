@@ -1,4 +1,4 @@
-# MF Voice Assistant
+# FundVoice
 
 A voice + chat assistant for your website that answers visitors' questions about
 mutual funds, grounded in **your own documents** (RAG) using the **Gemini API**.
