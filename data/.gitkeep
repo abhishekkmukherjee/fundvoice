@@ -1,0 +1,2 @@
+Put your mutual-fund PDF / Word / txt files in THIS folder, then run:
+    python ingest.py
