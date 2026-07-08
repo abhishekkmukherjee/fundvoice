@@ -2,135 +2,298 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1, user-scalable=no" />
   <title>FundVoice — Mutual Fund Assistant</title>
   <style>
-    :root { --bg:#0f172a; --card:#1e293b; --accent:#6366f1; --user:#334155; --text:#e2e8f0; }
-    * { box-sizing: border-box; }
-    body { margin:0; font-family: system-ui, sans-serif; background:var(--bg); color:var(--text);
-           display:flex; justify-content:center; min-height:100vh; }
-    .app { width:100%; max-width:520px; display:flex; flex-direction:column; height:100vh; }
-    header { padding:16px 20px; background:var(--card); border-bottom:1px solid #334155; }
-    header h1 { margin:0; font-size:18px; }
-    header p { margin:4px 0 0; font-size:12px; color:#94a3b8; }
-    #log { flex:1; overflow-y:auto; padding:16px; display:flex; flex-direction:column; gap:10px; }
-    .msg { padding:10px 14px; border-radius:14px; max-width:80%; line-height:1.4; font-size:15px; }
-    .user { background:var(--user); align-self:flex-end; border-bottom-right-radius:4px; }
-    .bot  { background:var(--accent); align-self:flex-start; border-bottom-left-radius:4px; }
-    .status { text-align:center; font-size:12px; color:#94a3b8; min-height:16px; }
-    footer { padding:16px; background:var(--card); border-top:1px solid #334155;
-             display:flex; gap:10px; align-items:center; }
-    #text { flex:1; padding:10px 14px; border-radius:20px; border:1px solid #475569;
-            background:#0f172a; color:var(--text); font-size:15px; }
-    button { border:none; border-radius:50%; width:48px; height:48px; font-size:20px;
-             cursor:pointer; background:var(--accent); color:white; flex-shrink:0; }
-    button:disabled { opacity:.5; cursor:default; }
-    #mic.listening { background:#ef4444; animation:pulse 1s infinite; }
-    @keyframes pulse { 0%,100%{transform:scale(1)} 50%{transform:scale(1.1)} }
-    .disclaimer { font-size:10px; color:#64748b; text-align:center; padding:0 16px 10px; }
+    /* ---------- Base ---------- */
+    :root {
+      --bg1:#0b1229; --bg2:#141b3d; --glass:rgba(255,255,255,.06); --stroke:rgba(255,255,255,.12);
+      --text:#eef2ff; --muted:#9aa7c7; --accent:#6d5efc; --green:#22c55e; --amber:#f5b400; --red:#ef4444;
+    }
+    * { box-sizing:border-box; margin:0; padding:0; -webkit-tap-highlight-color:transparent; }
+    html, body { height:100%; }
+    body {
+      font-family:system-ui,-apple-system,"Segoe UI",sans-serif; color:var(--text);
+      overflow:hidden;
+      background:radial-gradient(1100px 560px at 50% -12%, #24316e 0%, var(--bg2) 42%, var(--bg1) 100%);
+      display:flex; justify-content:center;
+    }
+
+    /* ---------- App shell: fixed viewport, only the chat list scrolls ---------- */
+    .app { width:100%; max-width:440px; height:100dvh; display:flex; flex-direction:column; overflow:hidden; }
+
+    .top { flex:0 0 auto; text-align:center; padding:14px 20px 2px; }
+    .top h1 { font-size:17px; font-weight:700; letter-spacing:.2px; }
+    .top p  { font-size:12px; color:var(--muted); margin-top:2px; }
+
+    /* ---------- Avatar stage (flexes, never overflows) ---------- */
+    .stage { flex:1 1 auto; min-height:0; overflow:hidden;
+             display:flex; flex-direction:column; align-items:center; justify-content:center; gap:14px; padding:10px; }
+
+    .avatar { display:flex; flex-direction:column; align-items:center; }
+    .avatar-box { position:relative; width:min(46vw,190px); aspect-ratio:1; display:flex; align-items:center; justify-content:center; }
+
+    .aura { position:absolute; inset:0; border-radius:50%; filter:blur(24px); opacity:.7;
+            background:radial-gradient(circle, var(--accent), transparent 68%); transition:background .4s; }
+    .avatar.listening .aura { background:radial-gradient(circle, var(--green), transparent 68%); animation:breathe 1.6s ease-in-out infinite; }
+    .avatar.thinking  .aura { background:radial-gradient(circle, var(--amber), transparent 68%); animation:breathe 1s   ease-in-out infinite; }
+    .avatar.speaking  .aura { background:radial-gradient(circle, var(--accent),transparent 68%); animation:breathe .7s  ease-in-out infinite; }
+    .avatar.calling   .aura { background:radial-gradient(circle, var(--red),   transparent 68%); }
+    @keyframes breathe { 0%,100%{transform:scale(1);opacity:.55} 50%{transform:scale(1.12);opacity:.9} }
+
+    .face { position:relative; width:72%; aspect-ratio:1; border-radius:50%;
+            background:linear-gradient(160deg,#8b7dff,#5b45e0);
+            box-shadow:0 18px 40px rgba(60,40,160,.45), inset 0 -8px 20px rgba(0,0,0,.18), inset 0 8px 16px rgba(255,255,255,.22); }
+    .headset { position:absolute; inset:-6px; border-radius:50%; border:6px solid rgba(255,255,255,.85);
+               border-top-color:transparent; border-bottom-color:transparent; transform:rotate(45deg); opacity:.85; }
+    .mic-arm { position:absolute; width:9px; height:9px; border-radius:50%; background:#fff; bottom:24%; left:9%; box-shadow:0 0 0 4px rgba(255,255,255,.22); }
+
+    .eyes { position:absolute; top:38%; left:0; right:0; display:flex; justify-content:center; gap:22%; }
+    .eye { width:12%; aspect-ratio:1; border-radius:50%; background:#12143a; position:relative; animation:blink 4.2s infinite; }
+    .eye::after { content:""; position:absolute; top:18%; right:18%; width:34%; aspect-ratio:1; border-radius:50%; background:#fff; opacity:.9; }
+    @keyframes blink { 0%,94%,100%{transform:scaleY(1)} 97%{transform:scaleY(.1)} }
+
+    .mouth { position:absolute; bottom:25%; left:50%; transform:translateX(-50%); width:28%; height:7%;
+             background:#12143a; border-radius:0 0 22px 22px; }
+    .avatar.speaking .mouth { animation:talk .28s ease-in-out infinite; }
+    @keyframes talk { 0%{height:5%;width:26%} 50%{height:17%;width:20%;border-radius:40%} 100%{height:8%;width:30%} }
+
+    .status { flex:0 0 auto; min-height:20px; font-size:14px; color:var(--muted); font-weight:500; text-align:center; padding:0 16px; }
+
+    /* ---------- Controls ---------- */
+    .controls { display:flex; flex-direction:column; align-items:center; gap:11px; }
+    .call-btn { border:none; cursor:pointer; border-radius:30px; padding:13px 26px; font-size:15px; font-weight:700; color:#fff;
+                background:linear-gradient(135deg,#7c6bff,#5b45e0); box-shadow:0 10px 22px rgba(91,69,224,.45); transition:transform .15s; }
+    .call-btn.active { background:linear-gradient(135deg,#ff6a6a,#e03b3b); box-shadow:0 10px 22px rgba(224,59,59,.45); }
+    .call-btn:active { transform:scale(.97); }
+    .mini { display:flex; gap:8px; }
+    .chip { border:1px solid var(--stroke); background:var(--glass); color:var(--text); border-radius:18px; padding:7px 12px; font-size:12px; cursor:pointer; }
+    .chip:active { transform:scale(.97); }
+
+    /* ---------- Bottom sheet: fixed height, chat list scrolls inside ---------- */
+    .sheet { flex:0 0 auto; height:34dvh; display:flex; flex-direction:column;
+             background:var(--glass); backdrop-filter:blur(12px); border-top:1px solid var(--stroke); border-radius:20px 20px 0 0; }
+    #log { flex:1 1 auto; min-height:0; overflow-y:auto; padding:14px 16px; display:flex; flex-direction:column; gap:9px; }
+    #log:empty::before { content:"Your conversation will appear here."; color:var(--muted); font-size:12px; margin:auto; }
+    .msg { padding:10px 14px; border-radius:16px; max-width:82%; line-height:1.45; font-size:14.5px; word-wrap:break-word; }
+    .user { background:linear-gradient(135deg,#3a3f66,#2c3152); align-self:flex-end;  border-bottom-right-radius:5px; }
+    .bot  { background:linear-gradient(135deg,#6d5efc,#5545d6); align-self:flex-start; border-bottom-left-radius:5px; }
+
+    .inputbar { flex:0 0 auto; display:flex; gap:9px; padding:10px 12px; border-top:1px solid var(--stroke); }
+    #text { flex:1; padding:11px 15px; border-radius:22px; border:1px solid var(--stroke); background:rgba(0,0,0,.25); color:var(--text); font-size:14.5px; }
+    #text::placeholder { color:var(--muted); }
+    #send { flex:0 0 auto; border:none; border-radius:50%; width:44px; height:44px; font-size:17px; cursor:pointer; color:#fff; background:linear-gradient(135deg,#7c6bff,#5b45e0); }
+
+    /* ---------- Footer / collapsible details ---------- */
+    .footer { flex:0 0 auto; }
+    .detoggle { text-align:center; font-size:11px; color:#5b6788; padding:5px; cursor:pointer; }
+    #details { display:none; padding:0 16px 6px; }
+    #diag { font-size:11px; color:#64748b; text-align:center; }
+    #dbg { font-family:ui-monospace,monospace; font-size:10.5px; color:#7dd3fc; background:rgba(0,0,0,.3);
+           border:1px solid var(--stroke); border-radius:10px; margin-top:6px; padding:6px 10px; max-height:110px; overflow-y:auto; white-space:pre-wrap; }
+    .foot { text-align:center; font-size:9.5px; color:#5b6788; padding:4px 16px 8px; line-height:1.4; }
   </style>
 </head>
 <body>
   <div class="app">
-    <header>
-      <h1>💬 FundVoice</h1>
-      <p>Tap the mic and ask a question — or type below.</p>
-    </header>
-    <div id="log"></div>
-    <div class="status" id="status"></div>
-    <footer>
-      <input id="text" placeholder="Type or use the mic…" autocomplete="off" />
-      <button id="send" title="Send">➤</button>
-      <button id="mic" title="Speak">🎤</button>
-    </footer>
-    <div class="disclaimer">
-      General information only, not investment advice. Mutual fund investments are
-      subject to market risks; read all scheme documents carefully.
+    <div class="top">
+      <h1>FundVoice</h1>
+      <p>Your voice assistant for mutual funds</p>
+    </div>
+
+    <div class="stage">
+      <div class="avatar idle" id="avatar">
+        <div class="avatar-box">
+          <div class="aura"></div>
+          <div class="face">
+            <div class="headset"></div>
+            <div class="mic-arm"></div>
+            <div class="eyes"><div class="eye"></div><div class="eye"></div></div>
+            <div class="mouth"></div>
+          </div>
+        </div>
+      </div>
+      <div class="status" id="status">Tap “Start conversation” and just talk</div>
+      <div class="controls">
+        <button class="call-btn" id="callBtn">📞 Start conversation</button>
+        <div class="mini">
+          <button class="chip" id="testVoice">🔊 Test voice</button>
+          <button class="chip" id="testMic">🎤 Ask one question</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="sheet">
+      <div id="log"></div>
+      <div class="inputbar">
+        <input id="text" placeholder="…or type your question" autocomplete="off" />
+        <button id="send">➤</button>
+      </div>
+    </div>
+
+    <div class="footer">
+      <div class="detoggle" id="detoggle">▾ technical details</div>
+      <div id="details">
+        <div id="diag">checking…</div>
+        <div id="dbg">debug log — activity appears here.</div>
+      </div>
+      <div class="foot">General information only, not investment advice. Mutual fund investments are subject to market risks; read all scheme documents carefully.</div>
     </div>
   </div>
 
   <script>
-    const API = location.origin;              // backend serves this page
+    const API = location.origin;
     const log = document.getElementById("log");
+    const avatar = document.getElementById("avatar");
+    const callBtn = document.getElementById("callBtn");
     const statusEl = document.getElementById("status");
+    const diag = document.getElementById("diag");
+    const dbgEl = document.getElementById("dbg");
     const textInput = document.getElementById("text");
-    const micBtn = document.getElementById("mic");
-    const sendBtn = document.getElementById("send");
 
-    const history = [];  // {role, content}
+    const history = [];
+    let callActive = false, speaking = false, processing = false;
+    const GREETING = "Hi! I'm FundVoice. I can help you understand mutual funds. What would you like to know?";
 
-    function addBubble(role, content) {
-      const div = document.createElement("div");
-      div.className = "msg " + (role === "user" ? "user" : "bot");
-      div.textContent = content;
-      log.appendChild(div);
-      log.scrollTop = log.scrollHeight;
+    function dbg(msg){ const t=new Date().toLocaleTimeString(); dbgEl.textContent=`[${t}] ${msg}\n`+dbgEl.textContent; console.log("[FundVoice]",msg); }
+    function addBubble(role, content){ const d=document.createElement("div"); d.className="msg "+(role==="user"?"user":"bot"); d.textContent=content; log.appendChild(d); log.scrollTop=log.scrollHeight; }
+    // Drives both the status text AND the avatar mood (aura colour + mouth).
+    function setState(text, cls){ statusEl.textContent=text; avatar.className="avatar "+(cls||"idle"); }
+
+    // ================= Voice OUTPUT (browser TTS) =================
+    const hasTTS = !!window.speechSynthesis;
+    let voice = null;
+    function pickVoice(){
+      if(!hasTTS) return;
+      const vs=speechSynthesis.getVoices();
+      voice = vs.find(v=>/en[-_]?IN/i.test(v.lang)) ||
+              vs.find(v=>/india|heera|ravi|prabhat|neerja|aditi|kalpana/i.test(v.name)) ||
+              vs.find(v=>v.lang && v.lang.toLowerCase().startsWith("en")) || vs[0] || null;
+      updateDiag();
+    }
+    if(hasTTS){ pickVoice(); speechSynthesis.onvoiceschanged=pickVoice; }
+
+    function speak(text, onDone){
+      if(!hasTTS){ onDone&&onDone(); return; }
+      speechSynthesis.cancel();
+      const u=new SpeechSynthesisUtterance(text);
+      if(voice) u.voice=voice; u.lang=(voice&&voice.lang)||"en-IN";
+      speaking=true; setState("Speaking…","speaking"); dbg("speaking…");
+      let done=false; const finish=()=>{ if(done)return; done=true; speaking=false; onDone&&onDone(); };
+      u.onend=()=>{ dbg("done speaking"); finish(); };
+      u.onerror=()=>finish();
+      speechSynthesis.speak(u);
+      setTimeout(()=>{ try{speechSynthesis.resume();}catch(_){}} ,100);
+      setTimeout(finish, Math.max(4, text.split(/\s+/).length/2.5)*1000+2500);
     }
 
-    function speak(text) {
-      if (!window.speechSynthesis) return;
-      window.speechSynthesis.cancel();
-      const u = new SpeechSynthesisUtterance(text);
-      u.lang = "en-US";
-      u.rate = 1.0;
-      window.speechSynthesis.speak(u);
+    // ================= Voice INPUT (record → server transcribes) =================
+    let audioCtx=null, mediaStream=null, sourceNode=null, procNode=null, sinkNode=null;
+    let recording=false, recBuffers=[], speechStarted=false, silenceStart=0, recStart=0;
+    const SILENCE_MS=1000, NOSPEECH_MS=7000, MAX_MS=15000, RMS_THRESH=0.02, TARGET_SR=16000;
+
+    async function initAudio(){
+      if(!mediaStream) mediaStream=await navigator.mediaDevices.getUserMedia({audio:true});
+      if(!audioCtx) audioCtx=new (window.AudioContext||window.webkitAudioContext)();
+      if(audioCtx.state==="suspended") await audioCtx.resume();
     }
-
-    async function send(userText) {
-      userText = userText.trim();
-      if (!userText) return;
-      addBubble("user", userText);
-      history.push({ role: "user", content: userText });
-      statusEl.textContent = "Thinking…";
-      sendBtn.disabled = micBtn.disabled = true;
-      try {
-        const res = await fetch(API + "/chat", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ messages: history }),
-        });
-        const data = await res.json();
-        addBubble("assistant", data.reply);
-        history.push({ role: "assistant", content: data.reply });
-        speak(data.reply);
-      } catch (e) {
-        addBubble("assistant", "Network error — is the server running?");
-      } finally {
-        statusEl.textContent = "";
-        sendBtn.disabled = micBtn.disabled = false;
-      }
-    }
-
-    sendBtn.onclick = () => { send(textInput.value); textInput.value = ""; };
-    textInput.addEventListener("keydown", (e) => {
-      if (e.key === "Enter") { send(textInput.value); textInput.value = ""; }
-    });
-
-    // --- Voice input via the browser's built-in speech recognition ---
-    const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
-    if (SR) {
-      const recog = new SR();
-      recog.lang = "en-US";
-      recog.interimResults = false;
-      recog.maxAlternatives = 1;
-      let listening = false;
-
-      micBtn.onclick = () => {
-        if (listening) { recog.stop(); return; }
-        window.speechSynthesis && window.speechSynthesis.cancel();
-        recog.start();
+    function startRecording(){
+      recBuffers=[]; speechStarted=false; silenceStart=0; recStart=performance.now(); recording=true;
+      sourceNode=audioCtx.createMediaStreamSource(mediaStream);
+      procNode=audioCtx.createScriptProcessor(4096,1,1);
+      sinkNode=audioCtx.createGain(); sinkNode.gain.value=0;
+      sourceNode.connect(procNode); procNode.connect(sinkNode); sinkNode.connect(audioCtx.destination);
+      setState("Listening… speak now","listening"); dbg("recording…");
+      procNode.onaudioprocess=(e)=>{
+        if(!recording) return;
+        const input=e.inputBuffer.getChannelData(0);
+        recBuffers.push(new Float32Array(input));
+        let sum=0; for(let i=0;i<input.length;i++) sum+=input[i]*input[i];
+        const rms=Math.sqrt(sum/input.length), now=performance.now();
+        if(rms>RMS_THRESH){ speechStarted=true; silenceStart=0; }
+        else if(speechStarted){ if(!silenceStart) silenceStart=now; else if(now-silenceStart>SILENCE_MS) return stopRecording(false); }
+        if(!speechStarted && now-recStart>NOSPEECH_MS) return stopRecording(true);
+        if(now-recStart>MAX_MS) return stopRecording(false);
       };
-      recog.onstart = () => { listening = true; micBtn.classList.add("listening"); statusEl.textContent = "Listening…"; };
-      recog.onend   = () => { listening = false; micBtn.classList.remove("listening"); statusEl.textContent = ""; };
-      recog.onerror = (e) => { statusEl.textContent = "Mic error: " + e.error; };
-      recog.onresult = (e) => { send(e.results[0][0].transcript); };
-    } else {
-      micBtn.disabled = true;
-      micBtn.title = "Voice input needs Chrome or Edge";
+    }
+    function stopRecording(noSpeech){
+      if(!recording) return; recording=false;
+      try{ procNode.disconnect(); sourceNode.disconnect(); sinkNode.disconnect(); }catch(_){}
+      if(noSpeech){ dbg("no speech detected"); if(callActive) setTimeout(listenTurn,150); return; }
+      sendAudio(encodeWAV(mergeBuffers(recBuffers), audioCtx.sampleRate));
+    }
+    function listenTurn(){ if(callActive && !recording) startRecording(); }
+
+    async function sendAudio(blob){
+      processing=true; setState("Transcribing…","thinking"); dbg("sending audio ("+Math.round(blob.size/1024)+" KB)…");
+      const fd=new FormData(); fd.append("audio",blob,"clip.wav");
+      try{
+        const r=await fetch(API+"/transcribe",{method:"POST",body:fd});
+        const d=await r.json(); processing=false;
+        if(d.error){ dbg("transcribe error: "+d.error); if(callActive) listenTurn(); return; }
+        const text=(d.text||"").trim();
+        if(!text){ dbg("empty transcript"); if(callActive) listenTurn(); return; }
+        dbg("heard: \""+text+"\""); askAssistant(text);
+      }catch(e){ processing=false; dbg("transcribe fetch error: "+e.message); if(callActive) listenTurn(); }
     }
 
-    // Greeting
-    addBubble("assistant", "Hi! I can answer questions about mutual funds. What would you like to know?");
+    function mergeBuffers(bufs){ let len=0; bufs.forEach(b=>len+=b.length); const out=new Float32Array(len); let o=0; bufs.forEach(b=>{out.set(b,o);o+=b.length;}); return out; }
+    function downsample(buf,from,to){ if(to>=from) return buf; const ratio=from/to,newLen=Math.round(buf.length/ratio),out=new Float32Array(newLen); let oi=0,ii=0; while(oi<newLen){ const next=Math.round((oi+1)*ratio); let sum=0,c=0; for(let i=ii;i<next&&i<buf.length;i++){sum+=buf[i];c++;} out[oi]=sum/(c||1); oi++; ii=next; } return out; }
+    function encodeWAV(samples,sampleRate){
+      const ds=downsample(samples,sampleRate,TARGET_SR);
+      const buffer=new ArrayBuffer(44+ds.length*2), view=new DataView(buffer);
+      const w=(o,s)=>{for(let i=0;i<s.length;i++)view.setUint8(o+i,s.charCodeAt(i));};
+      w(0,"RIFF"); view.setUint32(4,36+ds.length*2,true); w(8,"WAVE"); w(12,"fmt ");
+      view.setUint32(16,16,true); view.setUint16(20,1,true); view.setUint16(22,1,true);
+      view.setUint32(24,TARGET_SR,true); view.setUint32(28,TARGET_SR*2,true);
+      view.setUint16(32,2,true); view.setUint16(34,16,true); w(36,"data"); view.setUint32(40,ds.length*2,true);
+      let off=44; for(let i=0;i<ds.length;i++){ let s=Math.max(-1,Math.min(1,ds[i])); view.setInt16(off,s<0?s*0x8000:s*0x7FFF,true); off+=2; }
+      return new Blob([view],{type:"audio/wav"});
+    }
+
+    function updateDiag(){
+      const rec=(navigator.mediaDevices&&window.AudioContext)?"server (Gemini) ✓":"no recording support";
+      const used=voice?(voice.name+" · "+voice.lang):(hasTTS?"default":"NO TTS");
+      diag.innerHTML=`mic: <b>${rec}</b> · voice: <b>${used}</b>`;
+    }
+    updateDiag();
+
+    // ================= Conversation flow =================
+    async function askAssistant(userText){
+      userText=(userText||"").trim(); if(!userText) return;
+      addBubble("user",userText); history.push({role:"user",content:userText});
+      processing=true; setState("Thinking…","thinking"); dbg("asking assistant…");
+      try{
+        const res=await fetch(API+"/chat",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({messages:history})});
+        const data=await res.json(); dbg("reply received");
+        addBubble("assistant",data.reply); history.push({role:"assistant",content:data.reply});
+        processing=false; speak(data.reply,()=>{ if(callActive) listenTurn(); });
+      }catch(e){ processing=false; dbg("chat error: "+e.message); addBubble("assistant","Network error — is the server running?"); setState("Network error","calling"); }
+    }
+
+    async function startCall(){
+      callActive=true; callBtn.textContent="⏹ End conversation"; callBtn.classList.add("active"); dbg("call started");
+      try{ await initAudio(); }
+      catch(e){ dbg("mic permission error: "+e.message); setState("Microphone blocked — allow it, then retry.","calling"); callActive=false; callBtn.textContent="📞 Start conversation"; callBtn.classList.remove("active"); return; }
+      addBubble("assistant",GREETING); history.push({role:"assistant",content:GREETING});
+      speak(GREETING,()=>{ if(callActive) listenTurn(); });
+    }
+    function endCall(){
+      callActive=false; processing=false;
+      try{ stopRecording(true); }catch(_){} recording=false;
+      if(hasTTS) speechSynthesis.cancel();
+      callBtn.textContent="📞 Start conversation"; callBtn.classList.remove("active"); setState("Conversation ended","idle"); dbg("call ended");
+    }
+    callBtn.onclick=()=>{ callActive?endCall():startCall(); };
+
+    document.getElementById("testVoice").onclick=()=> speak("Hello! This is the FundVoice assistant speaking in Indian English.");
+    document.getElementById("testMic").onclick=async()=>{ try{ await initAudio(); }catch(e){ setState("Microphone blocked — allow it.","calling"); return; } dbg("one-shot question…"); if(!recording) startRecording(); };
+
+    function sendTyped(){ const t=textInput.value; textInput.value=""; if(t.trim()) askAssistant(t); }
+    document.getElementById("send").onclick=sendTyped;
+    textInput.addEventListener("keydown",(e)=>{ if(e.key==="Enter") sendTyped(); });
+
+    document.getElementById("detoggle").onclick=()=>{ const d=document.getElementById("details"); d.style.display=d.style.display==="block"?"none":"block"; };
   </script>
 </body>
 </html>

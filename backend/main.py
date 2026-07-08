@@ -8,7 +8,7 @@ from __future__ import annotations
 
 from typing import List, Literal
 
-from fastapi import FastAPI
+from fastapi import FastAPI, File, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
@@ -43,6 +43,21 @@ class ChatResponse(BaseModel):
 @app.get("/health")
 def health() -> dict:
     return {"ok": True, "docs_indexed": rag.store_count()}
+
+
+@app.post("/transcribe")
+async def transcribe(audio: UploadFile = File(...)) -> dict:
+    """Receive a recorded audio clip and return the transcribed text."""
+    data = await audio.read()
+    if not data:
+        return {"text": ""}
+    # Strip any ";codecs=..." suffix; Gemini wants a bare MIME type.
+    mime = (audio.content_type or "audio/wav").split(";")[0].strip()
+    try:
+        text = rag.transcribe(data, mime)
+    except Exception as e:  # noqa: BLE001
+        return {"text": "", "error": str(e)}
+    return {"text": text}
 
 
 @app.post("/chat", response_model=ChatResponse)

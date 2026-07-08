@@ -77,6 +77,26 @@ def retrieve(query: str) -> List[str]:
     return [store["documents"][i] for i in top_idx]
 
 
+def transcribe(audio_bytes: bytes, mime_type: str) -> str:
+    """Speech-to-text via Gemini (works on any network, unlike the browser's
+    built-in recognition which needs Google's speech service)."""
+    resp = get_client().models.generate_content(
+        model=config.CHAT_MODEL,
+        contents=[
+            types.Part.from_bytes(data=audio_bytes, mime_type=mime_type),
+            "Transcribe this audio to plain text. Return ONLY the exact words "
+            "spoken, with no extra commentary. If there is no clear speech, return "
+            "an empty string.",
+        ],
+        config=types.GenerateContentConfig(
+            temperature=0,
+            max_output_tokens=1024,
+            thinking_config=types.ThinkingConfig(thinking_budget=0),  # speed
+        ),
+    )
+    return (resp.text or "").strip()
+
+
 def _build_contents(history: List[dict], context_chunks: List[str]) -> list:
     """Assemble the conversation for Gemini, injecting retrieved context into
     the latest user turn."""
@@ -110,6 +130,9 @@ def answer(history: List[dict]) -> str:
             system_instruction=SYSTEM_PROMPT,
             temperature=0.3,
             max_output_tokens=400,
+            # Turn off internal "thinking" — big speedup for short voice replies,
+            # and no longer eats the output budget, so answers stay complete.
+            thinking_config=types.ThinkingConfig(thinking_budget=0),
         ),
     )
     return (resp.text or "Sorry, I didn't catch that. Could you say it again?").strip()
